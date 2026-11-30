@@ -9,6 +9,7 @@
     { r: 'shipments', icon: '🚢', label: 'Shipments', roles: ['owner', 'staff', 'customer'] },
     { r: 'invoices', icon: '📄', label: 'Invoice reader', roles: ['owner', 'staff'] },
     { r: 'pnl', icon: '📈', label: 'Profit & Loss', roles: ['owner'] },
+    { r: 'expenses', icon: '🧾', label: 'Expenses', roles: ['owner'] },
     { r: 'convert', icon: '💱', label: 'Convert', roles: ['owner', 'staff', 'customer'] },
     { r: 'imaging', icon: '📷', label: 'Imaging', roles: ['owner', 'staff'] },
     { r: 'users', icon: '👥', label: 'Users & settings', roles: ['owner'] },
@@ -164,7 +165,7 @@
     if (e.target.matches('input,textarea,select,[contenteditable]') || e.ctrlKey || e.metaKey || e.altKey || !A.user()) return;
     if (e.key === '?') return shortcuts();
     if (e.key === 'g') { gPressed = Date.now(); return; }
-    if (Date.now() - gPressed < 1000) { const m = { d: 'dashboard', s: 'shipments', i: 'invoices', p: 'pnl', c: 'convert', m: 'imaging', u: 'users' }[e.key]; gPressed = 0; if (m) location.hash = '#/' + m; return; }
+    if (Date.now() - gPressed < 1000) { const m = { d: 'dashboard', s: 'shipments', i: 'invoices', p: 'pnl', e: 'expenses', c: 'convert', m: 'imaging', u: 'users' }[e.key]; gPressed = 0; if (m) location.hash = '#/' + m; return; }
     if (e.key === 'n' && !A.can('customer')) location.hash = '#/shipments/new';
   });
 

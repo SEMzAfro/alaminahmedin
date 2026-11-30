@@ -229,7 +229,7 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
     const lines = data.invoices.reduce((n, i) => n + i.lines.length, 0);
     A.modal({ title: `Import ${data.consignment || 'consignment'}`, body: `<p><b>${data.invoices.length}</b> supplier documents, <b>${lines}</b> lines${marks.length ? `, marks <b>${esc(marks[0])}–${esc(marks[marks.length - 1])}</b>` : ''}. ${fresh.length < data.invoices.length ? `${data.invoices.length - fresh.length} already in your register will be skipped.` : ''}</p>
       <label class="check"><input type="checkbox" id="mk-ship" checked> Also create a shipment with a packing list split by mark</label>
-      <div class="form-grid mt" id="ship-opts">${A.field('From', 'origin', 'AEJEA', { options: A.portOptions() })}${A.field('To', 'destination', 'DJJIB', { options: A.portOptions() })}${A.field('Customer', 'customerId', A.customers()[0]?.id || '', { options: A.customers().map(c => [c.id, c.company]) })}${A.field('Mode', 'mode', 'Sea', { options: ['Sea', 'Air', 'Road'] })}</div>`,
+      <div class="form-grid mt" id="ship-opts">${A.field('From', 'origin', data.route?.origin || 'AEJEA', { options: A.portOptions() })}${A.field('To', 'destination', data.route?.destination || 'ERMSW', { options: A.portOptions() })}${A.field('Client (owner of the goods)', 'client', data.client || '', { cls: 'span-2' })}${A.field('Loading / sailing date', 'etd', data.route?.loadDate || data.invoices.map(i => i.date).filter(Boolean).sort().at(-1) || A.isoDate(), { type: 'date' })}${A.field('Customer', 'customerId', A.customers()[0]?.id || '', { options: A.customers().map(c => [c.id, c.company]) })}${A.field('Mode', 'mode', 'Sea', { options: ['Sea', 'Air', 'Road'] })}</div>`,
       actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Import', cls: 'primary', onClick: m => {
         const v = k => A.$(`[data-bind=${k}]`, m).value;
         let ship = null;
@@ -241,9 +241,10 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
             let alloc = l.alloc; if (!alloc && marks.length && l.qty % marks.length === 0) alloc = Object.fromEntries(marks.map(mk => [mk, l.qty / marks.length]));
             if (alloc) Object.entries(alloc).forEach(([mk, q]) => items.push({ ...base, qty: q, mark: mk })); else items.push({ ...base, qty: l.qty, mark: '' });
           }));
-          ship = { id: A.uid('s'), ref: A.nextRef(), customerId: v('customerId'), mode: v('mode'), status: 'Booked', origin: v('origin'), destination: v('destination'), vessel: '', voyage: '', containerType: 'LCL', containerNo: '', sealNo: '', incoterm: 'EXW',
-            etd: A.isoDate(A.addDays(new Date(), 7)), eta: A.isoDate(A.addDays(new Date(), 21)), shipper: { name: A.db.settings.company.name, address: data.deliverTo || '' }, consignee: { name: '', address: '' }, notify: { name: 'Same as consignee', address: '' },
-            goods: data.consignment || 'General merchandise', marks: marks.length ? `${marks[0]}–${marks[marks.length - 1]}` : '', freightTerms: 'Prepaid', items, revenue: [], costs: [],
+          ship = { id: A.uid('s'), ref: A.nextRef(), customerId: v('customerId'), mode: v('mode'), status: 'Booked', origin: v('origin'), destination: v('destination'), vessel: '', voyage: '', containerType: data.route?.container || '20GP', containerNo: '', sealNo: '', incoterm: 'EXW', billCurrency: cur,
+            etd: v('etd'), eta: A.isoDate(A.addDays(v('etd'), 14)), shipper: { name: A.db.settings.company.name, address: data.deliverTo || '' }, consignee: { name: v('client'), address: '' }, notify: { name: 'Same as consignee', address: '' },
+            goods: data.consignment || 'General merchandise', marks: marks.length ? `${marks[0]}–${marks[marks.length - 1]}` : '', freightTerms: 'Prepaid', items,
+            revenue: (data.services || []).map(x => ({ label: x.label, amount: +x.amount || 0, currency: x.currency || cur })), costs: (data.directCosts || []).map(x => ({ label: x.label, amount: +x.amount || 0, currency: x.currency || cur })), payments: (data.payments || []).map(x => ({ note: x.note || '', date: x.date || '', amount: +x.amount || 0, currency: x.currency || cur })),
             events: [{ id: A.uid('e'), status: 'Booked', at: new Date().toISOString(), location: A.portShort(v('origin')), note: 'Created from consignment import' }], messages: [], createdAt: new Date().toISOString() };
           A.db.shipments.push(ship);
         }
@@ -251,7 +252,7 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
           lines: inv.lines.map(l => ({ desc: l.desc, qty: l.qty, unitPrice: l.rate, amount: l.amount, category: l.type && A.INV_CATEGORIES[l.type] ? l.type : A.categorize(l.desc) })) }));
         A.log(`Imported ${fresh.length} invoice(s)${ship ? ' → ' + ship.ref : ''}`, '📥'); A.save(); done && done();
         A.toast(`Imported ${fresh.length} invoice(s)${ship ? ` and created ${ship.ref} — open it for per-mark packing lists` : ''}`, 'ok', 5000);
-        if (ship) setTimeout(() => location.hash = `#/shipment/${ship.id}?tab=documents`, 600);
+        if (ship) setTimeout(() => location.hash = `#/shipment/${ship.id}?tab=money`, 600);
       } }] });
     const cb = A.$('#mk-ship'); cb.onchange = () => A.$('#ship-opts').hidden = !cb.checked;
   };

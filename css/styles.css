@@ -344,6 +344,9 @@ body.captain::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0
 .doc-mark { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; } .doc-mark span { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #555; }
 .doc-mark b { font-size: 30px; font-weight: 900; border: 3px solid #111; border-radius: 8px; padding: 0 14px; } .doc-mark small { color: #555; }
 .page-break { break-after: page; height: 0; }
+.doc-h { margin: 16px 0 -6px; font-size: 13px; } .doc-total { margin-left: auto; width: min(420px, 100%); }
+.doc-total tr.grand td { font-weight: 800; font-size: 14px; background: #eef4f5; }
+.chips { margin-bottom: 8px; } .quick-exp { display: flex; gap: 8px; flex-wrap: wrap; }
 .doc-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; }
 .doc-sign div { font-size: 11px; color: #444; } .doc-sign span { display: block; border-bottom: 1px solid #222; height: 40px; }
 .doc .kpis, .doc .table-wrap { margin-top: 12px; } .doc .card { box-shadow: none; border-color: #ccc; background: #fff; color: #111; }

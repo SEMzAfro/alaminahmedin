@@ -17,7 +17,7 @@
   const head = (title, s, extra = '') => {
     const c = company();
     return `<header class="doc-head">
-      <div class="doc-brand"><div class="doc-logo">⚓</div><div><b>${esc(c.name)}</b><small>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}</small></div></div>
+      <div class="doc-brand"><div class="doc-logo">⚓</div><div><b>${esc(c.name)}</b><small>${esc(c.address)}<br>${[c.phone, c.email].filter(Boolean).map(esc).join(" · ")}</small></div></div>
       <div class="doc-title"><h1>${title}</h1><div>No. <b>${esc(extra || s.ref)}</b></div><div>Date: ${A.fmtDate(new Date())}</div></div>
       <div class="doc-qr">${A.qrSvg(A.trackUrl(s))}<small>Scan to track</small></div>
     </header>`;
@@ -81,7 +81,47 @@
       <footer class="doc-sign"><div>Exporter signature<br><span></span></div><div>Date<br><span></span></div></footer></article>`;
   };
 
-  A.DOCS = { packing: ['Packing List', A.docPackingList], bl: ['Bill of Lading', A.docBillOfLading], ci: ['Commercial Invoice', A.docCommercialInvoice] };
+  // Client bill / statement: all goods bought on the client's behalf + services − payments = balance due.
+  A.docClientBill = s => {
+    const cur = s.billCurrency || A.base(); const conv = (a, c) => A.convert(a, c, cur); const m = v => A.money(v, cur);
+    const goods = A.goodsFor(s).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+    const gTot = goods.reduce((a, i) => a + conv(i.total, i.currency), 0);
+    const svc = (s.revenue || []).filter(r => +r.amount); const sTot = svc.reduce((a, r) => a + conv(r.amount, r.currency), 0);
+    const pay = (s.payments || []).filter(r => +r.amount); const pTot = pay.reduce((a, r) => a + conv(r.amount, r.currency), 0);
+    const marks = A.marksOf ? A.marksOf(s) : []; const t = A.totals(s);
+    const client = s.consignee?.name || A.userById(s.customerId)?.company || '';
+    return `<article class="doc">${head('CLIENT BILL', s, 'BILL-' + s.ref)}
+      <section class="doc-grid">${party('Bill to', { name: client, address: s.consignee?.address || '' })}
+        <div class="doc-box"><h5>Shipment</h5><table class="kv">
+          <tr><td>Reference</td><td>${esc(s.ref)}</td></tr><tr><td>Container</td><td>${esc(s.containerType)} ${esc(s.containerNo || '')}</td></tr>
+          <tr><td>Route</td><td>${esc(A.portName(s.origin))} → ${esc(A.portName(s.destination))}</td></tr>
+          <tr><td>Marks</td><td>${esc(marks.length ? `${marks[0]}–${marks[marks.length - 1]} (${marks.length} lots)` : s.marks || '—')}</td></tr>
+          <tr><td>Packages</td><td>${A.fmtNum(t.pkgs, 0)} pcs/pkgs${t.gross && s.items.every(i => +i.grossKg) ? ` · ${A.fmtNum(t.gross, 0)} kg` : ''}</td></tr></table></div></section>
+      <h4 class="doc-h">A. Goods purchased on your behalf (${goods.length} supplier invoices)</h4>
+      <table class="doc-table"><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Invoice no.</th><th class="r">Amount</th>${goods.some(i => i.currency !== cur) ? `<th class="r">${esc(cur)}</th>` : ''}</tr></thead>
+        <tbody>${goods.map((i, n) => `<tr><td>${n + 1}</td><td>${A.fmtDate(i.date)}</td><td>${esc(i.vendor)}</td><td>${esc(i.number)}</td><td class="r">${A.money(i.total, i.currency)}</td>${goods.some(x => x.currency !== cur) ? `<td class="r">${m(conv(i.total, i.currency))}</td>` : ''}</tr>`).join('') || '<tr><td colspan="5">No supplier invoices linked</td></tr>'}</tbody>
+        <tfoot><tr><td colspan="${goods.some(i => i.currency !== cur) ? 5 : 4}">Subtotal goods</td><td class="r">${m(gTot)}</td></tr></tfoot></table>
+      <h4 class="doc-h">B. Our services</h4>
+      <table class="doc-table"><tbody>${svc.map(r => `<tr><td>${esc(r.label)}</td><td class="r">${m(conv(r.amount, r.currency))}</td></tr>`).join('') || '<tr><td>— to be added —</td><td class="r"></td></tr>'}</tbody>
+        <tfoot><tr><td>Subtotal services</td><td class="r">${m(sTot)}</td></tr></tfoot></table>
+      <table class="doc-table doc-total"><tbody>
+        <tr><td>Goods (A)</td><td class="r">${m(gTot)}</td></tr><tr><td>Services (B)</td><td class="r">${m(sTot)}</td></tr>
+        <tr class="grand"><td>GRAND TOTAL</td><td class="r">${m(gTot + sTot)}</td></tr>
+        ${pay.map(r => `<tr><td>Less: payment ${r.date ? A.fmtDate(r.date) : ''} ${esc(r.note || '')}</td><td class="r">− ${m(conv(r.amount, r.currency))}</td></tr>`).join('')}
+        <tr class="grand"><td>BALANCE DUE</td><td class="r">${m(gTot + sTot - pTot)}</td></tr></tbody></table>
+      ${marks.length > 1 ? `<h4 class="doc-h">Goods value by mark</h4><table class="doc-table"><thead><tr><th>Mark</th><th class="r">Lines</th><th class="r">Pcs / pkgs</th><th class="r">Goods value</th></tr></thead><tbody>
+        ${[...marks, ''].map(mk => { const it = s.items.filter(i => (i.mark || '') === mk); if (!it.length) return ''; return `<tr><td>${esc(mk || 'Not yet assigned')}</td><td class="r">${it.length}</td><td class="r">${A.fmtNum(it.reduce((a, i) => a + (+i.qty || 0), 0), 0)}</td><td class="r">${m(it.reduce((a, i) => a + conv((+i.qty || 0) * (+i.unitValue || 0), 'USD'), 0))}</td></tr>`; }).join('')}</tbody></table>` : ''}
+      <p class="small">Goods are billed at the supplier's invoiced price. Copies of all supplier invoices and the packing list for each mark are attached. E. &amp; O. E.</p>
+      <footer class="doc-sign"><div>Prepared by<br><span></span></div><div>For ${esc(A.db.settings.company?.name || '')}<br><span></span></div></footer></article>`;
+  };
+
+  A.printClientPack = s => {
+    const marks = A.marksOf ? A.marksOf(s) : [];
+    const parts = [A.docClientBill(s), ...(marks.length > 1 ? marks.map(m => A.docPackingList(s, m)) : [A.docPackingList(s)])];
+    A.printHTML(parts.join('<div class="page-break"></div>'));
+  };
+
+  A.DOCS = { bill: ['Client Bill', A.docClientBill], packing: ['Packing List', A.docPackingList], bl: ['Bill of Lading', A.docBillOfLading], ci: ['Commercial Invoice', A.docCommercialInvoice] };
 
   A.showDoc = (s, kind, mark) => {
     const [name, f] = A.DOCS[kind]; const fn = x => f(x, mark); const tag = mark ? `-${mark}` : '';

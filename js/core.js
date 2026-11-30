@@ -59,7 +59,7 @@ window.App = window.App || {};
     CNSHA: ['Shanghai', 'China', 121.5, 31.2], CNNGB: ['Ningbo', 'China', 121.9, 29.9], CNSZX: ['Shenzhen', 'China', 114.1, 22.5],
     HKHKG: ['Hong Kong', 'Hong Kong', 114.2, 22.3], SGSIN: ['Singapore', 'Singapore', 103.8, 1.3], KRPUS: ['Busan', 'South Korea', 129.0, 35.1],
     JPTYO: ['Tokyo', 'Japan', 139.8, 35.6], AEJEA: ['Jebel Ali', 'UAE', 55.0, 25.0], SAJED: ['Jeddah', 'Saudi Arabia', 39.2, 21.5],
-    DJJIB: ['Djibouti', 'Djibouti', 43.1, 11.6], ETADD: ['Addis Ababa (Modjo dry port)', 'Ethiopia', 39.1, 8.6], KEMBA: ['Mombasa', 'Kenya', 39.7, -4.0],
+    DJJIB: ['Djibouti', 'Djibouti', 43.1, 11.6], ERMSW: ['Massawa', 'Eritrea', 39.45, 15.61], ERASA: ['Assab', 'Eritrea', 42.74, 13.0], ETADD: ['Addis Ababa (Modjo dry port)', 'Ethiopia', 39.1, 8.6], KEMBA: ['Mombasa', 'Kenya', 39.7, -4.0],
     TZDAR: ['Dar es Salaam', 'Tanzania', 39.3, -6.8], ZADUR: ['Durban', 'South Africa', 31.0, -29.9], NGLOS: ['Lagos', 'Nigeria', 3.4, 6.4],
     EGPSD: ['Port Said', 'Egypt', 32.3, 31.3], TRIST: ['Istanbul', 'Turkey', 29.0, 41.0], NLRTM: ['Rotterdam', 'Netherlands', 4.4, 51.9],
     BEANR: ['Antwerp', 'Belgium', 4.4, 51.2], DEHAM: ['Hamburg', 'Germany', 9.9, 53.5], GBFXT: ['Felixstowe', 'United Kingdom', 1.3, 51.96],
@@ -72,7 +72,7 @@ window.App = window.App || {};
   A.portShort = code => A.PORTS[code] ? A.PORTS[code][0] : (code || '—');
 
   // Approximate offline fallback rates (units per 1 USD). Live rates are fetched when online.
-  A.FALLBACK_RATES = { USD: 1, EUR: 0.92, GBP: 0.79, CNY: 7.2, AED: 3.6725, SAR: 3.75, ETB: 130, KES: 129, BDT: 120, INR: 84, PKR: 280, JPY: 150, KRW: 1380, SGD: 1.34, HKD: 7.8, TRY: 34, CAD: 1.37, AUD: 1.52, ZAR: 18.2, NGN: 1550, EGP: 49, BRL: 5.6 };
+  A.FALLBACK_RATES = { USD: 1, EUR: 0.92, GBP: 0.79, CNY: 7.2, AED: 3.6725, SAR: 3.75, ETB: 130, ERN: 15, KES: 129, BDT: 120, INR: 84, PKR: 280, JPY: 150, KRW: 1380, SGD: 1.34, HKD: 7.8, TRY: 34, CAD: 1.37, AUD: 1.52, ZAR: 18.2, NGN: 1550, EGP: 49, BRL: 5.6 };
   A.CURRENCIES = Object.keys(A.FALLBACK_RATES);
 
   /* ---------- store (localStorage) + photo store (IndexedDB) ---------- */
@@ -155,6 +155,24 @@ window.App = window.App || {};
     A.db.activity = A.db.activity.slice(0, 60); A.save();
   };
 
+  /* ---------- overheads (general & admin expenses) ---------- */
+  A.EXPENSE_CATS = ['Store / warehouse rent', 'Office rent (Deira)', 'Salaries & wages', 'Visas, licences & fees', 'Machinery & equipment', 'Fuel & vehicles', 'Utilities (DEWA, internet, phone)', 'Maintenance & repairs', 'Packing materials (general)', 'Bank charges', 'Marketing & gifts', 'Other'];
+  A.monthKey = d => { const x = new Date(d); return x.getFullYear() * 12 + x.getMonth(); };
+  // Overheads that fall in a calendar month: one-off items dated in it + monthly items running in it (never future months).
+  A.overheadForMonth = (key, cats) => {
+    const nowKey = A.monthKey(new Date()); if (key > nowKey) return 0;
+    return (A.db.expenses || []).reduce((sum, e) => {
+      const start = A.monthKey(e.date), end = e.until ? A.monthKey(e.until) : Infinity;
+      const hit = e.repeat === 'monthly' ? key >= start && key <= end : key === start;
+      if (hit && cats) cats[e.category] = (cats[e.category] || 0) + A.convert(e.amount, e.currency);
+      return hit ? sum + A.convert(e.amount, e.currency) : sum;
+    }, 0);
+  };
+  A.containersInMonth = key => A.db.shipments.filter(s => A.monthKey(s.etd) === key).length;
+  // A shipment's fair share of its loading month's overheads (split equally across that month's containers).
+  A.overheadShare = s => { const k = A.monthKey(s.etd); const n = A.containersInMonth(k); return n ? A.overheadForMonth(k) / n : 0; };
+  A.goodsFor = s => A.db.invoices.filter(i => i.shipmentId === s.id);
+
   /* ---------- auth ---------- */
   A.user = () => { const id = localStorage.getItem(SESSION); return id ? A.userById(id) : null; };
   A.login = (username, password) => {
@@ -207,6 +225,13 @@ window.App = window.App || {};
     );
     db.shipments[1].messages.push({ id: A.uid('m'), from: c2.id, text: 'Hi, any update on customs release? Our warehouse is ready.', at: A.addDays(today, -1).toISOString() });
     db.invoices.push({ id: A.uid('i'), vendor: 'Red Sea Haulage PLC', number: 'RSH-2291', date: A.isoDate(A.addDays(today, -8)), currency: 'USD', total: 620, shipmentId: db.shipments[0].id, lines: [{ desc: 'Trucking Modjo to Djibouti port, 1x20GP', qty: 1, unitPrice: 620, amount: 620, category: 'Trucking & Haulage' }], createdAt: new Date().toISOString() });
+    const m6 = A.isoDate(new Date(today.getFullYear(), today.getMonth() - 6, 1));
+    db.expenses = [
+      { id: A.uid('x'), date: m6, category: 'Store / warehouse rent', desc: 'Ras Al Khor store (demo)', amount: 3500, currency: 'AED', repeat: 'monthly' },
+      { id: A.uid('x'), date: m6, category: 'Office rent (Deira)', desc: 'Deira office (demo)', amount: 2500, currency: 'AED', repeat: 'monthly' },
+      { id: A.uid('x'), date: m6, category: 'Salaries & wages', desc: '2 staff (demo)', amount: 6000, currency: 'AED', repeat: 'monthly' },
+      { id: A.uid('x'), date: A.isoDate(A.addDays(today, -40)), category: 'Machinery & equipment', desc: 'Pallet jack (demo)', amount: 1800, currency: 'AED', repeat: 'none' },
+    ];
     db.activity.push({ id: A.uid('a'), text: 'Demo workspace created with sample shipments', icon: '🎉', at: new Date().toISOString(), by: 'System' });
     return db;
   }
@@ -216,6 +241,7 @@ window.App = window.App || {};
     const d = seed(); localStorage.setItem(KEY, JSON.stringify(d)); return d;
   }
   A.db = load();
+  A.db.expenses ??= []; // upgrade older workspaces
   A.resetDemo = () => { localStorage.removeItem(KEY); localStorage.removeItem(SESSION); location.hash = '#/login'; location.reload(); };
   A.exportBackup = () => A.download(`cargopilot-backup-${A.isoDate()}.json`, JSON.stringify(A.db, null, 2), 'application/json');
   A.importBackup = text => { const d = JSON.parse(text); if (!d.users || !d.shipments) throw new Error('Not a CargoPilot backup'); A.db = d; A.saveNow(); };

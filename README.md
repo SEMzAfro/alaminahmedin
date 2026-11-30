@@ -40,6 +40,16 @@ Consignment file format: `{ "consignment", "marks": ["AH1",…], "currency": "AE
 
 Keep real invoice data in `private/`. That folder is git-ignored, so it never reaches a public GitHub Pages site.
 
+## Middleman / consolidator money: client bill, profit per container, overheads
+
+CargoPilot is set up for a cargo middleman, such as a Dubai consolidator loading containers for Massawa:
+
+- **Client goods are pass-through.** Supplier invoices linked to a shipment go on the client's bill at cost. They're never counted as your revenue or profit.
+- **Container profit = your services − direct costs.** Services are freight, handling, collection, commission and so on. Direct costs are the shipping line, trucking, labour and so on. You enter both on the shipment's **Money** tab, along with **payments received**, so the bill shows the balance due.
+- **Client bill / client pack.** The **📑 Client bill** lists every supplier invoice plus your services, minus payments, giving the balance due. **Client pack** prints the bill plus every mark's packing list as one PDF to send to the owner.
+- **Expenses (overheads).** Store, Deira office, salaries, machinery and so on, entered once or as repeating monthly costs.
+- **Profit & Loss.** For each month and year: gross profit from containers, minus overheads, equals **net profit**. Each container also gets a fair share of its month's overheads, so you see its true net profit and how many containers you need to break even.
+
 ## Surprises 🎁
 
 - 🛰️ **Voyage radar**: an animated world map that shows ships moving along their routes.

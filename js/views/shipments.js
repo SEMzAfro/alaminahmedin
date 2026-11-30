@@ -148,28 +148,60 @@
     },
 
     money(el, s) {
-      const base = A.base();
+      const base = A.base(); s.payments ??= [];
+      const SVC = ["Freight Dubai → Massawa (20')", 'Loading & handling', 'Collection from shops', 'Documentation & customs', 'Purchasing commission', 'Storage'];
+      const DIR = ['Shipping line freight', 'Trucking to port', 'Loading labour', 'Packing materials', 'Export docs / customs', 'Port & THC'];
       const draw = () => {
-        const block = (key, title) => `<div class="card"><div class="card-h"><h3>${title}</h3><button class="btn ghost sm" data-add="${key}">＋ Add</button></div>
-          <table class="table edit"><tbody>${s[key].map((r, n) => `<tr data-k="${key}" data-i="${n}"><td><input data-f="label" value="${esc(r.label)}" aria-label="Label"></td>
+        const goods = A.goodsFor(s); const cur = s.billCurrency || base;
+        const block = (key, title, hint, chips) => `<div class="card"><div class="card-h"><h3>${title}</h3><button class="btn ghost sm" data-add="${key}">＋ Add</button></div><p class="muted small">${hint}</p>
+          ${chips ? `<div class="row chips">${chips.map(c => `<button class="chip" data-chip="${key}" data-label="${esc(c)}">＋ ${esc(c)}</button>`).join('')}</div>` : ''}
+          <div class="table-wrap"><table class="table edit"><tbody>${s[key].map((r, n) => `<tr data-k="${key}" data-i="${n}"><td><input class="w-l" data-f="${key === 'payments' ? 'note' : 'label'}" value="${esc(key === 'payments' ? r.note || '' : r.label)}" aria-label="Label" ${key === 'payments' ? 'placeholder="e.g. cash advance"' : ''}></td>
+          ${key === 'payments' ? `<td><input data-f="date" type="date" value="${esc(r.date || '')}" aria-label="Date"></td>` : ''}
           <td><input data-f="amount" type="number" step="any" value="${esc(r.amount)}" class="w-m r" aria-label="Amount"></td>
           <td><select data-f="currency" aria-label="Currency">${A.currencyOptions().map(c => `<option ${c === r.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
           <td class="r muted small">${r.currency !== base ? '≈ ' + A.money(A.convert(r.amount, r.currency), base) : ''}${r.invoiceId ? ' 📄' : ''}</td>
-          <td><button class="icon-btn" data-rm aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table></div>`;
+          <td><button class="icon-btn" data-rm aria-label="Remove">✕</button></td></tr>`).join('') || `<tr><td class="muted small">Nothing yet</td></tr>`}</tbody></table></div></div>`;
         el.innerHTML = `<div class="kpis" id="m-kpi"></div>
-          <div class="grid-2 mt">${block('revenue', '💵 Revenue (charged to customer)')}${block('costs', '🧾 Costs (paid to vendors)')}</div>
-          <p class="muted small">All totals converted to ${esc(base)} using ${A.db.settings.ratesLive ? 'live rates from ' + A.fmtDate(A.db.settings.ratesAt) : 'approximate offline rates — refresh them in Convert'}. Post vendor invoices from the <a href="#/invoices">Invoice reader</a> straight into costs.</p>`;
+          <div class="card mt"><div class="card-h"><h3>🛍️ Goods bought for the client <small class="muted">— passed through at cost, not your profit</small></h3><a class="btn ghost sm" href="#/invoices">📄 Invoice reader</a></div>
+            ${goods.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Supplier</th><th>Invoice</th><th class="r">Lines</th><th class="r">Amount</th><th class="r">${esc(cur)}</th></tr></thead><tbody>
+            ${goods.map(i => `<tr><td>${A.fmtDate(i.date)}</td><td>${esc(i.vendor)}</td><td>${esc(i.number)}</td><td class="r">${i.lines.length}</td><td class="r">${A.money(i.total, i.currency)}</td><td class="r">${A.money(A.convert(i.total, i.currency, cur), cur)}</td></tr>`).join('')}</tbody>
+            <tfoot><tr><td colspan="4">${goods.length} supplier invoices</td><td></td><td class="r">${A.money(goods.reduce((a, i) => a + A.convert(i.total, i.currency, cur), 0), cur)}</td></tr></tfoot></table></div>`
+            : `<p class="muted">No supplier invoices linked yet. In the Invoice reader, set <b>Link to shipment</b> to ${esc(s.ref)}, or import a consignment file.</p>`}</div>
+          <div class="grid-2 mt">${block('revenue', '💵 Your services (billed to client)', 'What you charge: freight, handling, collection, commission…', SVC)}${block('costs', '🧾 Direct costs (you pay)', 'What this container costs you: shipping line, trucking, labour…', DIR)}</div>
+          <div class="grid-2 mt">${block('payments', '💳 Payments received from client', 'Advances and payments — the bill shows the balance due.')}
+            <div class="card"><div class="card-h"><h3>📑 Client bill</h3></div><p class="muted small">One document for the owner: every supplier invoice + your services − payments = balance due. The packing lists per mark can go in the same PDF.</p>
+              <label class="field"><span>Bill currency</span><select id="billcur">${A.currencyOptions().map(c => `<option ${c === cur ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+              <div class="row"><button class="btn primary" data-doc="bill">📑 Open client bill</button><button class="btn ghost" id="pack">🖨 Bill + all packing lists</button></div></div></div>
+          <p class="muted small mt">Profit = services − direct costs. Overheads (rent, staff…) are shared across containers in <a href="#/pnl">Profit &amp; Loss</a>.</p>`;
         kpis();
       };
       const kpis = () => {
-        const t = A.totals(s);
-        A.$('#m-kpi', el).innerHTML = `${[['Revenue', A.money(t.revenue, base)], ['Costs', A.money(t.cost, base)], ['Profit', A.money(t.profit, base), t.profit >= 0 ? 'up' : 'down'], ['Margin', A.fmtNum(t.margin, 1) + '%', t.margin >= 15 ? 'up' : t.margin < 0 ? 'down' : '']].map(([a, b, c]) => `<div class="kpi card"><div><small>${a}</small><b class="${c || ''}">${b}</b></div></div>`).join('')}`;
+        const t = A.totals(s); const oh = A.overheadShare(s); const cur = s.billCurrency || base;
+        const goods = A.goodsFor(s).reduce((a, i) => a + A.convert(i.total, i.currency, cur), 0);
+        const svc = s.revenue.reduce((a, r) => a + A.convert(r.amount, r.currency, cur), 0), paid = s.payments.reduce((a, r) => a + A.convert(r.amount, r.currency, cur), 0);
+        A.$('#m-kpi', el).innerHTML = [['Client owes (total)', A.money(goods + svc, cur, 0), `goods ${A.money(goods, cur, 0)} + services ${A.money(svc, cur, 0)}`], ['Balance due', A.money(goods + svc - paid, cur, 0), paid ? `after ${A.money(paid, cur, 0)} paid` : 'nothing paid yet', goods + svc - paid > 0.5 ? 'down' : 'up'], ['Gross profit', A.money(t.profit, base, 0), `services − direct costs · ${A.fmtNum(t.margin, 1)}%`, t.profit >= 0 ? 'up' : 'down'], ['Net after overheads', A.money(t.profit - oh, base, 0), `overhead share ${A.money(oh, base, 0)}`, t.profit - oh >= 0 ? 'up' : 'down']]
+          .map(([a, b, c, d]) => `<div class="kpi card"><div><small>${a}</small><b class="${d || ''}">${b}</b><span>${c}</span></div></div>`).join('');
       };
       draw();
-      el.oninput = el.onchange = e => { const tr = e.target.closest('[data-i]'); if (!tr) return; const r = s[tr.dataset.k][+tr.dataset.i]; const f = e.target.dataset.f; r[f] = f === 'amount' ? +e.target.value : e.target.value; A.save(); kpis(); if (e.type === 'change' && e.target.tagName === 'SELECT') draw(); };
+      el.oninput = el.onchange = e => {
+        if (e.target.id === 'billcur') { s.billCurrency = e.target.value; A.save(); return draw(); }
+        const tr = e.target.closest('[data-i]'); if (!tr) return; const r = s[tr.dataset.k][+tr.dataset.i]; const f = e.target.dataset.f; r[f] = f === 'amount' ? +e.target.value : e.target.value; A.save(); kpis(); if (e.type === 'change' && e.target.tagName === 'SELECT') draw();
+      };
       el.onclick = e => {
-        const a = e.target.closest('[data-add]'); if (a) { s[a.dataset.add].push({ label: '', amount: 0, currency: base }); A.save(); draw(); }
+        const cur = s.billCurrency || base;
+        const a = e.target.closest('[data-add]'); if (a) { s[a.dataset.add].push(a.dataset.add === 'payments' ? { note: '', date: A.isoDate(), amount: 0, currency: cur } : { label: '', amount: 0, currency: cur }); A.save(); draw(); }
+        const c = e.target.closest('[data-chip]'); if (c) {
+          const label = c.dataset.label;
+          if (/commission/i.test(label)) {
+            const goods = A.goodsFor(s).reduce((x, i) => x + A.convert(i.total, i.currency, cur), 0);
+            const pct = parseFloat(prompt(`Commission % on client goods (${A.money(goods, cur, 0)})`, '5')); if (!(pct > 0)) return;
+            s.revenue.push({ label: `Purchasing commission ${pct}%`, amount: A.round(goods * pct / 100), currency: cur });
+          } else s[c.dataset.chip].push({ label, amount: 0, currency: cur });
+          A.save(); draw(); const ins = A.$$(`[data-k="${c.dataset.chip}"] [data-f=amount]`, el); ins.at(-1)?.focus(); ins.at(-1)?.select();
+        }
         if (e.target.closest('[data-rm]')) { const tr = e.target.closest('[data-i]'); s[tr.dataset.k].splice(+tr.dataset.i, 1); A.save(); draw(); }
+        const d = e.target.closest('[data-doc]'); if (d) A.showDoc(s, d.dataset.doc);
+        if (e.target.id === 'pack') A.printClientPack(s);
       };
     },
 
@@ -215,11 +247,12 @@
 
     documents(el, s) {
       const marks = A.marksOf(s);
-      el.innerHTML = `<div class="doc-cards">${Object.entries(A.DOCS).map(([k, [name]]) => `<button class="doc-card card" data-doc="${k}"><span>${{ packing: '📦', bl: '📜', ci: '🧾' }[k]}</span><b>${name}</b><small>${k === 'bl' && s.mode === 'Air' ? 'House air waybill' : marks.length > 1 && k === 'packing' ? 'All marks together' : 'Preview · print · PDF'}</small></button>`).join('')}</div>
-        ${marks.length > 1 ? `<div class="card mt"><div class="card-h"><h3>🏷️ Packing list per shipping mark</h3><button class="btn primary sm" id="print-marks">🖨 Print all ${marks.length}</button></div>
+      el.innerHTML = `<div class="doc-cards">${Object.entries(A.DOCS).map(([k, [name]]) => `<button class="doc-card card" data-doc="${k}"><span>${{ packing: '📦', bl: '📜', ci: '🧾', bill: '📑' }[k]}</span><b>${name}</b><small>${k === 'bl' && s.mode === 'Air' ? 'House air waybill' : k === 'bill' ? 'All invoices + services for the owner' : marks.length > 1 && k === 'packing' ? 'All marks together' : 'Preview · print · PDF'}</small></button>`).join('')}</div>
+        ${marks.length > 1 ? `<div class="card mt"><div class="card-h"><h3>🏷️ Packing list per shipping mark</h3><div class="row"><button class="btn ghost sm" id="print-marks">🖨 Packing lists only</button><button class="btn primary sm" id="print-pack">📑 Client pack: bill + ${marks.length} packing lists</button></div></div>
           <div class="mark-grid">${marks.map(m => { const it = s.items.filter(i => (i.mark || '') === m); return `<button class="mark-card" data-mark="${esc(m)}"><b>${esc(m)}</b><small>${it.length} lines · ${A.fmtNum(it.reduce((a, i) => a + (+i.qty || 0), 0), 0)} pcs</small></button>`; }).join('')}
           ${s.items.some(i => !i.mark) ? `<button class="mark-card warn" data-mark=""><b>No mark</b><small>${s.items.filter(i => !i.mark).length} lines to assign</small></button>` : ''}</div></div>` : ''}
         <div class="card mt"><h3>Track this shipment</h3><div class="share-qr">${A.qrSvg(A.trackUrl(s), 4)}<div><p>Every document carries this QR code. Scanning it opens the public tracking page for <b>${esc(s.ref)}</b>.</p><code class="small">${esc(A.trackUrl(s))}</code><p class="muted small">Note: data lives in this browser, so the public page shows live data on devices that share this workspace (see README to connect a server).</p></div></div></div>`;
+      const pp = A.$('#print-pack', el); if (pp) pp.onclick = () => A.printClientPack(s);
       const pm = A.$('#print-marks', el); if (pm) pm.onclick = () => A.printHTML(marks.map(m => A.docPackingList(s, m)).join('<div class="page-break"></div>'));
       el.addEventListener('click', e => { const m = e.target.closest('[data-mark]'); if (m) A.showDoc(s, 'packing', m.dataset.mark); });
       el.onclick = e => { const d = e.target.closest('[data-doc]'); if (d) A.showDoc(s, d.dataset.doc); };
