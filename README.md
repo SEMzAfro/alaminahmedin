@@ -25,6 +25,21 @@ Change these passwords (Users & settings) before real use.
 - **Imaging**: camera or upload, with Enhance, Document-scan and B&W filters. You can rotate photos, stamp them (OK / DAMAGED / INSPECTED / SEAL INTACT), draw on them, add a date/time watermark and attach them to a shipment. Includes a gallery with a lightbox.
 - **Portals**: the owner manages users and company details. Customers see their cargo on a map, open their documents, request bookings and chat with your team. The **public tracking page** (`#/track/CP-2026-0001`) needs no login.
 
+## Consolidated cargo with shipping marks (e.g. AH1–AH8)
+
+When you buy from many suppliers and split the goods into marked lots:
+
+1. **Invoice reader → 📥 Import consignment** loads a consignment file (`.json`, format below). It adds every invoice to the register and can create a shipment whose packing list is already split by mark.
+2. Or work by hand. In a shipment's **Packing list**, fill in the **Mark** column, or press **🏷️ Split across marks…** and type `AH1-AH8`. Every unmarked line whose quantity divides evenly is split into one line per mark.
+3. **Documents → Packing list per shipping mark** opens or prints one list per mark, or all of them at once.
+4. The register can be sorted by date, supplier or amount. Lines are sorted into goods types (Food & Grocery, Furniture, Textiles, Footwear…) as well as freight charges, and **Export sorted sheets** produces one Excel sheet per type.
+
+Outside the app, `node tools/build-consignment.js <file.json> <outDir>` builds the same register and per-mark packing lists as an Excel workbook plus a printable HTML file. The workbook needs `npm i xlsx@0.18.5`.
+
+Consignment file format: `{ "consignment", "marks": ["AH1",…], "currency": "AED", "invoices": [{ "vendor", "number", "date", "subtotal", "vat", "total", "lines": [{ "desc", "qty", "unit", "rate", "amount", "type", "netKg", "alloc": {"AH1": 1} }] }] }`. A line that has `alloc` is placed exactly as given. A line whose quantity divides evenly by the number of marks is split evenly. Any other line stays unassigned so you can decide.
+
+Keep real invoice data in `private/`. That folder is git-ignored, so it never reaches a public GitHub Pages site.
+
 ## Surprises 🎁
 
 - 🛰️ **Voyage radar**: an animated world map that shows ships moving along their routes.

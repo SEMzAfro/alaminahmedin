@@ -11,6 +11,7 @@
     catch { return ''; }
   };
 
+  const blank = (n, d = 2) => n ? A.fmtNum(n, d) : '';
   const party = (title, p) => `<div class="doc-box"><h5>${title}</h5><b>${esc(p?.name || '')}</b><div>${esc(p?.address || '').replace(/\n/g, '<br>')}</div></div>`;
   const company = () => A.db.settings.company || {};
   const head = (title, s, extra = '') => {
@@ -22,21 +23,24 @@
     </header>`;
   };
 
-  A.docPackingList = s => {
-    const t = A.totals(s);
-    const rows = (s.items || []).map((i, n) => {
+  A.docPackingList = (s, mark) => {
+    const items = mark == null ? (s.items || []) : (s.items || []).filter(i => (i.mark || '') === mark);
+    const t = A.totals({ ...s, items });
+    const marks = A.marksOf ? A.marksOf(s) : [];
+    const rows = items.map((i, n) => {
       const q = +i.qty || 0; const cbm = q * (+i.l || 0) * (+i.w || 0) * (+i.h || 0) / 1e6;
       return `<tr><td>${n + 1}</td><td>${esc(i.desc)}</td><td>${esc(i.hs)}</td><td class="r">${A.fmtNum(q, 0)} ${esc(i.pkg || '')}</td>
-        <td class="r">${A.fmtNum(i.l, 0)}×${A.fmtNum(i.w, 0)}×${A.fmtNum(i.h, 0)}</td><td class="r">${A.fmtNum(q * (+i.netKg || 0))}</td><td class="r">${A.fmtNum(q * (+i.grossKg || 0))}</td><td class="r">${A.fmtNum(cbm, 3)}</td></tr>`;
+        <td class="r">${+i.l && +i.w && +i.h ? `${A.fmtNum(i.l, 0)}×${A.fmtNum(i.w, 0)}×${A.fmtNum(i.h, 0)}` : ''}</td><td class="r">${blank(q * (+i.netKg || 0))}</td><td class="r">${blank(q * (+i.grossKg || 0))}</td><td class="r">${blank(cbm, 3)}</td></tr>`;
     }).join('');
-    return `<article class="doc">${head('PACKING LIST', s, 'PL-' + s.ref)}
+    return `<article class="doc">${head('PACKING LIST', s, 'PL-' + s.ref + (mark ? '-' + mark : ''))}
+      ${mark ? `<div class="doc-mark"><span>Shipping mark</span><b>${esc(mark)}</b><small>${marks.length > 1 ? `package lot ${marks.indexOf(mark) + 1} of ${marks.length}` : ''}</small></div>` : ''}
       <section class="doc-grid">${party('Shipper / Exporter', s.shipper)}${party('Consignee', s.consignee)}
         <div class="doc-box"><h5>Shipment</h5><table class="kv">
           <tr><td>Reference</td><td>${esc(s.ref)}</td></tr><tr><td>Mode</td><td>${esc(s.mode)} · ${esc(s.containerType)}</td></tr>
           <tr><td>From</td><td>${esc(A.portName(s.origin))}</td></tr><tr><td>To</td><td>${esc(A.portName(s.destination))}</td></tr>
           <tr><td>Vessel/Flight</td><td>${esc(s.vessel)} ${esc(s.voyage)}</td></tr><tr><td>Container</td><td>${esc(s.containerNo || 'TBA')} · Seal ${esc(s.sealNo || 'TBA')}</td></tr>
           <tr><td>Incoterm</td><td>${esc(s.incoterm)}</td></tr></table></div>
-        <div class="doc-box"><h5>Marks &amp; Numbers</h5><div class="marks">${esc(s.marks || 'N/M')}</div></div></section>
+        <div class="doc-box"><h5>Marks &amp; Numbers</h5><div class="marks">${esc(mark || s.marks || 'N/M')}</div></div></section>
       <table class="doc-table"><thead><tr><th>#</th><th>Description of goods</th><th>HS code</th><th class="r">Packages</th><th class="r">Dims (cm)</th><th class="r">Net kg</th><th class="r">Gross kg</th><th class="r">CBM</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="8">No items</td></tr>'}</tbody>
         <tfoot><tr><td colspan="3">TOTAL</td><td class="r">${A.fmtNum(t.pkgs, 0)}</td><td></td><td class="r">${A.fmtNum(t.net)}</td><td class="r">${A.fmtNum(t.gross)}</td><td class="r">${A.fmtNum(t.cbm, 3)}</td></tr></tfoot></table>
@@ -79,10 +83,10 @@
 
   A.DOCS = { packing: ['Packing List', A.docPackingList], bl: ['Bill of Lading', A.docBillOfLading], ci: ['Commercial Invoice', A.docCommercialInvoice] };
 
-  A.showDoc = (s, kind) => {
-    const [name, fn] = A.DOCS[kind];
-    A.modal({ title: `${name} — ${s.ref}`, wide: true, body: `<div class="doc-preview">${fn(s)}</div>`, actions: [
-      { label: '⬇ Download HTML', cls: 'ghost', onClick: () => { A.download(`${kind}-${s.ref}.html`, standalone(name, fn(s)), 'text/html'); return false; } },
+  A.showDoc = (s, kind, mark) => {
+    const [name, f] = A.DOCS[kind]; const fn = x => f(x, mark); const tag = mark ? `-${mark}` : '';
+    A.modal({ title: `${name}${mark != null ? ` — mark ${mark || '(none)'}` : ''} — ${s.ref}`, wide: true, body: `<div class="doc-preview">${fn(s)}</div>`, actions: [
+      { label: '⬇ Download HTML', cls: 'ghost', onClick: () => { A.download(`${kind}-${s.ref}${tag}.html`, standalone(name, fn(s)), 'text/html'); return false; } },
       { label: '🖨 Print / Save PDF', cls: 'primary', onClick: () => { A.printHTML(fn(s)); return false; } },
     ] });
   };

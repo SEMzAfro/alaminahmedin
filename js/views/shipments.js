@@ -118,17 +118,18 @@
     packing(el, s) {
       let draw = () => {
         el.innerHTML = `<div class="card flush"><div class="table-wrap"><table class="table edit" id="items">
-          <thead><tr><th>Description</th><th>HS code</th><th class="r">Qty</th><th>Type</th><th class="r">L cm</th><th class="r">W cm</th><th class="r">H cm</th><th class="r">Net kg/pkg</th><th class="r">Gross kg/pkg</th><th class="r">Value/pkg USD</th><th></th></tr></thead>
+          <thead><tr><th>Mark</th><th>Description</th><th>HS code</th><th class="r">Qty</th><th>Type</th><th class="r">L cm</th><th class="r">W cm</th><th class="r">H cm</th><th class="r">Net kg/pkg</th><th class="r">Gross kg/pkg</th><th class="r">Value/pkg USD</th><th></th></tr></thead>
           <tbody>${s.items.map((i, n) => `<tr data-i="${n}">
+            <td><input data-k="mark" value="${esc(i.mark || '')}" class="w-xs" placeholder="—" aria-label="Shipping mark" list="marklist"></td>
             <td><input data-k="desc" value="${esc(i.desc)}" placeholder="Description" aria-label="Description"></td><td><input data-k="hs" value="${esc(i.hs)}" class="w-s" aria-label="HS code"></td>
             ${['qty'].map(k => `<td><input data-k="${k}" type="number" min="0" value="${esc(i[k])}" class="w-s r" aria-label="${k}"></td>`).join('')}
             <td><select data-k="pkg" aria-label="Package type">${A.PKG_TYPES.map(p => `<option ${p === i.pkg ? 'selected' : ''}>${p}</option>`).join('')}</select></td>
             ${['l', 'w', 'h', 'netKg', 'grossKg', 'unitValue'].map(k => `<td><input data-k="${k}" type="number" min="0" step="any" value="${esc(i[k])}" class="w-s r" aria-label="${k}"></td>`).join('')}
             <td><button class="icon-btn" data-rm="${n}" aria-label="Remove line">✕</button></td></tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="11"><button class="btn ghost sm" id="add">＋ Add line</button> <button class="btn ghost sm" id="paste">📋 Paste from Excel</button></td></tr></tfoot>
-          </table></div></div>
+          <tfoot><tr><td colspan="12"><button class="btn ghost sm" id="add">＋ Add line</button> <button class="btn ghost sm" id="paste">📋 Paste from Excel</button> <button class="btn ghost sm" id="split">🏷️ Split across marks…</button></td></tr></tfoot>
+          </table></div></div><datalist id="marklist">${A.marksOf(s).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
           <div class="kpis mt" id="pl-sum"></div>
-          <div class="row mt"><button class="btn" data-doc="packing">📄 Open packing list</button><a class="btn ghost" href="#/shipment/${s.id}?tab=load3d">🧊 See it in 3D</a></div>`;
+          <div class="row mt"><button class="btn" data-doc="packing">📄 Open packing list</button>${A.marksOf(s).length > 1 ? `<a class="btn ghost" href="#/shipment/${s.id}?tab=documents">🏷️ Packing list per mark (${A.marksOf(s).length})</a>` : ''}<a class="btn ghost" href="#/shipment/${s.id}?tab=load3d">🧊 See it in 3D</a></div>`;
       };
       const sum = () => {
         const t = A.totals(s);
@@ -142,6 +143,7 @@
         const rm = e.target.closest('[data-rm]'); if (rm) { s.items.splice(+rm.dataset.rm, 1); A.save(); draw(); }
         const d = e.target.closest('[data-doc]'); if (d) A.showDoc(s, d.dataset.doc);
         if (e.target.id === 'paste') pasteDialog(s, draw);
+        if (e.target.id === 'split') splitDialog(s, draw);
       };
     },
 
@@ -212,8 +214,14 @@
     photos(el, s, ro) { A.photoGallery(el, { shipmentId: s.id, allowAdd: !ro }); },
 
     documents(el, s) {
-      el.innerHTML = `<div class="doc-cards">${Object.entries(A.DOCS).map(([k, [name]]) => `<button class="doc-card card" data-doc="${k}"><span>${{ packing: '📦', bl: '📜', ci: '🧾' }[k]}</span><b>${name}</b><small>${k === 'bl' && s.mode === 'Air' ? 'House air waybill' : 'Preview · print · PDF'}</small></button>`).join('')}</div>
+      const marks = A.marksOf(s);
+      el.innerHTML = `<div class="doc-cards">${Object.entries(A.DOCS).map(([k, [name]]) => `<button class="doc-card card" data-doc="${k}"><span>${{ packing: '📦', bl: '📜', ci: '🧾' }[k]}</span><b>${name}</b><small>${k === 'bl' && s.mode === 'Air' ? 'House air waybill' : marks.length > 1 && k === 'packing' ? 'All marks together' : 'Preview · print · PDF'}</small></button>`).join('')}</div>
+        ${marks.length > 1 ? `<div class="card mt"><div class="card-h"><h3>🏷️ Packing list per shipping mark</h3><button class="btn primary sm" id="print-marks">🖨 Print all ${marks.length}</button></div>
+          <div class="mark-grid">${marks.map(m => { const it = s.items.filter(i => (i.mark || '') === m); return `<button class="mark-card" data-mark="${esc(m)}"><b>${esc(m)}</b><small>${it.length} lines · ${A.fmtNum(it.reduce((a, i) => a + (+i.qty || 0), 0), 0)} pcs</small></button>`; }).join('')}
+          ${s.items.some(i => !i.mark) ? `<button class="mark-card warn" data-mark=""><b>No mark</b><small>${s.items.filter(i => !i.mark).length} lines to assign</small></button>` : ''}</div></div>` : ''}
         <div class="card mt"><h3>Track this shipment</h3><div class="share-qr">${A.qrSvg(A.trackUrl(s), 4)}<div><p>Every document carries this QR code. Scanning it opens the public tracking page for <b>${esc(s.ref)}</b>.</p><code class="small">${esc(A.trackUrl(s))}</code><p class="muted small">Note: data lives in this browser, so the public page shows live data on devices that share this workspace (see README to connect a server).</p></div></div></div>`;
+      const pm = A.$('#print-marks', el); if (pm) pm.onclick = () => A.printHTML(marks.map(m => A.docPackingList(s, m)).join('<div class="page-break"></div>'));
+      el.addEventListener('click', e => { const m = e.target.closest('[data-mark]'); if (m) A.showDoc(s, 'packing', m.dataset.mark); });
       el.onclick = e => { const d = e.target.closest('[data-doc]'); if (d) A.showDoc(s, d.dataset.doc); };
     },
 
@@ -242,6 +250,21 @@
     const ok = A.checkContainerNo(v); inp.classList.toggle('valid', ok === true); inp.classList.toggle('invalid', ok === false);
     inp.title = ok === true ? 'Valid ISO 6346 check digit ✓' : ok === false ? 'Check digit does not match — please verify' : '';
   }
+
+  A.marksOf = s => [...new Set((s.items || []).map(i => (i.mark || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+  // Split every unmarked line evenly across a list of marks (e.g. AH1–AH8). Lines that don't divide evenly stay unmarked.
+  function splitDialog(s, done) {
+    const guess = A.marksOf(s).length ? A.marksOf(s).join(', ') : (s.marks || '').match(/[A-Z]+\d+/g)?.length ? s.marks : 'AH1-AH8';
+    A.modal({ title: 'Split lines across shipping marks', body: `<p class="muted small">Every line <b>without a mark</b> whose quantity divides evenly is split into one line per mark. Others stay unmarked so you can decide.</p>${A.field('Marks (e.g. AH1-AH8 or A, B, C)', 'marks', guess)}`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Split', cls: 'primary', onClick: m => {
+        const marks = A.expandMarks(A.$('[data-bind=marks]', m).value); if (marks.length < 2) { A.toast('Give at least two marks', 'error'); return false; }
+        let split = 0, kept = 0; const out = [];
+        s.items.forEach(i => { if (i.mark) return out.push(i); if ((+i.qty || 0) % marks.length === 0 && i.qty) { marks.forEach(mk => out.push({ ...i, qty: i.qty / marks.length, mark: mk })); split++; } else { out.push(i); kept++; } });
+        s.items = out; A.save(); done(); A.toast(`Split ${split} line(s) across ${marks.length} marks${kept ? ` · ${kept} left unmarked to decide` : ''}`, 'ok');
+      } }] });
+  }
+  A.expandMarks = txt => String(txt).split(/[,;\s]+/).flatMap(part => { const r = part.match(/^([A-Za-z]*)(\d+)-(?:\1)?(\d+)$/); if (!r) return part ? [part] : []; const out = []; for (let n = +r[2]; n <= +r[3] && out.length < 200; n++) out.push(r[1] + n); return out; });
 
   function pasteDialog(s, done) {
     A.modal({ title: 'Paste packing lines from Excel / Sheets', body: `<p class="muted small">Copy rows with columns in this order: <b>Description · HS · Qty · Type · L · W · H · Net kg · Gross kg · Value</b> (extra columns are ignored).</p><textarea id="pl" rows="8" style="width:100%" placeholder="Cotton T-shirts\t6109.10\t120\tCartons\t60\t40\t40\t11\t12\t96"></textarea>`,

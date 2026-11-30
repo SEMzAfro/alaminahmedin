@@ -7,7 +7,21 @@
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+  // Goods types first (so 'coffee table' is Furniture, not Food), then freight & logistics charges.
+  A.GOODS_CATEGORIES = {
+    'Furniture': /\bchairs?\b|\btables?\b|sofa|\bbed\b|wardrobe|cabinet|shelf|tv\s*stand|furniture|mattress/i,
+    'Electronics & Appliances': /washing\s*machine|fridge|refrigerat|television|blender|microwave|electronic|appliance|air\s*cooler/i,
+    'Footwear': /shoe(?!\s*rack)|sandal|slipper|footwear|\bboots?\b/i,
+    'Textiles': /fabric|textile|bedsheet|blanket|cloth|garment|shirt|dress|towel|sharsh/i,
+    'Household & Cleaning': /detergent|bleach|cleaner|dishwash|tissue/i,
+    'Soap & Personal care': /soap|shampoo|lotion|perfume|toothpaste|diaper|cosmetic/i,
+    'Household & Kitchen': /bucket|basin|kettle|flask|dinner\s*set|plates?\b|cups?\b|\bpots?\b|\bpans?\b|knife|knives|spoon|rack|stove|cookware|kitchen/i,
+    'Home Décor': /wallpaper|carpet|\brugs?\b|vase|photo\s*frame|d[ée]cor|curtain/i,
+    'Tools & Hardware': /\btools?\b|drill|hammer|screw|spanner|hardware/i,
+    'Food & Grocery': /food|grocery|\brice\b|sugar|flour|tomato|beans|honey|peanut|chocolate|\bjam\b|candy|\bgum\b|milk|ketchup|oats|popcorn|\bdates\b|temri|juice|drink|biscuit|spice|\btea\b|coffee(?!\s*table)/i,
+  };
   A.INV_CATEGORIES = {
+    ...A.GOODS_CATEGORIES,
     'Ocean Freight': /ocean|sea\s*freight|\bfreight\b|bunker|\bbaf\b|\bcaf\b|\blss\b|\bebs\b|surcharge|\bpss\b|\bgri\b/i,
     'Air Freight': /\bair\b|awb|airline|chargeable/i,
     'Customs & Duties': /custom|duty|duties|\bvat\b|\bgst\b|tariff|clearance|broker|excise|import\s*tax/i,
@@ -94,8 +108,8 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
         </div>
         <div class="card mt">
           <div class="card-h"><h3>🗂️ Invoice register</h3>
-            <div class="row"><select id="cat-filter" aria-label="Filter category"><option value="">All categories</option>${[...Object.keys(A.INV_CATEGORIES), 'Goods & Other'].map(c => `<option>${c}</option>`).join('')}</select>
-            <button class="btn primary" id="xlsx">⬇ Export sorted sheets (.xlsx)</button><button class="btn ghost" id="csv">CSV</button></div></div>
+            <div class="row"><select id="inv-sort" class="sort-sel" aria-label="Sort register"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="vendor">Supplier A–Z</option><option value="amt">Largest amount</option></select><select id="cat-filter" aria-label="Filter category"><option value="">All categories</option>${[...Object.keys(A.INV_CATEGORIES), 'Goods & Other'].map(c => `<option>${c}</option>`).join('')}</select>
+            <button class="btn primary" id="xlsx">⬇ Export sorted sheets (.xlsx)</button><button class="btn ghost" id="csv">CSV</button><label class="btn ghost" title="Load a consignment file (.json) with many invoices and shipping marks">📥 Import consignment<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
           <div id="register"></div>
           <div class="grid-2 mt"><div><h4>Spend by category (${esc(A.base())})</h4><div class="chart-box sm"><canvas id="cat-chart"></canvas></div></div><div id="cat-table"></div></div>
         </div>`;
@@ -176,7 +190,9 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
       const allLines = cat => A.db.invoices.flatMap(inv => inv.lines.filter(l => !cat || l.category === cat).map(l => ({ inv, l })));
       const register = () => {
         const cat = A.$('#cat-filter', el).value;
-        const invs = A.db.invoices.filter(i => !cat || i.lines.some(l => l.category === cat));
+        const sort = A.$('#inv-sort', el).value;
+        const cmp = { new: (a, b) => (b.date || '').localeCompare(a.date || ''), old: (a, b) => (a.date || '9999').localeCompare(b.date || '9999'), vendor: (a, b) => a.vendor.localeCompare(b.vendor) || (a.date || '').localeCompare(b.date || ''), amt: (a, b) => A.convert(b.total, b.currency) - A.convert(a.total, a.currency) }[sort];
+        const invs = A.db.invoices.filter(i => !cat || i.lines.some(l => l.category === cat)).sort(cmp);
         A.$('#register', el).innerHTML = invs.length ? `<div class="table-wrap"><table class="table"><thead><tr><th></th><th>Vendor</th><th>No.</th><th>Date</th><th>Shipment</th><th>Sheets</th><th class="r">Total</th><th class="r">${esc(A.base())}</th><th></th></tr></thead><tbody>
           ${invs.map(i => `<tr><td>${i.thumb ? `<img class="thumb" src="${i.thumb}" alt="">` : '📄'}</td><td><b>${esc(i.vendor)}</b></td><td>${esc(i.number)}</td><td>${A.fmtDate(i.date)}</td><td>${i.shipmentId ? `<a href="#/shipment/${i.shipmentId}">${esc(A.shipment(i.shipmentId)?.ref || '')}</a>` : '—'}</td>
             <td>${[...new Set(i.lines.map(l => l.category))].map(c => `<span class="chip">${esc(c)}</span>`).join(' ')}</td><td class="r">${A.money(i.total, i.currency)}</td><td class="r">${A.money(A.convert(i.total, i.currency))}</td><td><button class="icon-btn" data-del="${i.id}" aria-label="Delete invoice">🗑</button></td></tr>`).join('')}</tbody></table></div>` : A.empty('🗃️', 'No invoices yet.');
@@ -186,7 +202,8 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
         A.chart(A.$('#cat-chart', el), { type: 'doughnut', data: { labels: ents.map(e => e[0]), datasets: [{ data: ents.map(e => A.round(e[1])), backgroundColor: A.palette(), borderWidth: 0 }] }, options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { display: false } } } });
       };
       register();
-      A.$('#cat-filter', el).onchange = register;
+      A.$('#cat-filter', el).onchange = register; A.$('#inv-sort', el).onchange = register;
+      A.$('#imp', el).onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { A.importConsignment(JSON.parse(await f.text()), register); } catch (err) { A.toast('Could not read that file: ' + err.message, 'error'); } };
       A.$('#register', el).onclick = async e => { const d = e.target.closest('[data-del]'); if (d && await A.confirm('Delete this invoice from the register? (Costs already posted to a shipment stay there.)')) { A.db.invoices = A.db.invoices.filter(i => i.id !== d.dataset.del); A.save(); register(); } };
 
       const rowsFor = cat => allLines(cat).map(({ inv, l }) => ({ Vendor: inv.vendor, 'Invoice no': inv.number, Date: inv.date, Shipment: A.shipment(inv.shipmentId)?.ref || '', Description: l.desc, Qty: l.qty, Amount: l.amount, Currency: inv.currency, [`Amount ${A.base()}`]: A.round(A.convert(l.amount, inv.currency)), Category: l.category }));
@@ -194,7 +211,7 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
         const sheets = {};
         const cats = [...new Set(allLines('').map(x => x.l.category))];
         sheets['Summary'] = cats.map(c => { const r = rowsFor(c); return { Category: c, Lines: r.length, [`Total ${A.base()}`]: A.round(r.reduce((a, x) => a + x[`Amount ${A.base()}`], 0)) }; });
-        sheets['Invoices'] = A.db.invoices.map(i => ({ Vendor: i.vendor, 'Invoice no': i.number, Date: i.date, Currency: i.currency, Total: i.total, [`Total ${A.base()}`]: A.round(A.convert(i.total, i.currency)), Shipment: A.shipment(i.shipmentId)?.ref || '', Lines: i.lines.length }));
+        sheets['Invoices'] = [...A.db.invoices].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.vendor.localeCompare(b.vendor)).map(i => ({ Vendor: i.vendor, 'Invoice no': i.number, Date: i.date, Currency: i.currency, Total: i.total, [`Total ${A.base()}`]: A.round(A.convert(i.total, i.currency)), Shipment: A.shipment(i.shipmentId)?.ref || '', Lines: i.lines.length }));
         sheets['All lines'] = rowsFor('');
         cats.forEach(c => sheets[c] = rowsFor(c));
         A.exportSheets(`invoices-sorted-${A.isoDate()}.xlsx`, sheets);
@@ -202,6 +219,41 @@ Bank: Example Bank · IBAN AE00 0000 0000 0000`;
       if (A.pendingOCRFile) { const f = A.pendingOCRFile; A.pendingOCRFile = null; handle(f); }
       A.$('#csv', el).onclick = () => A.download(`invoice-lines-${A.isoDate()}.csv`, A.toCSV(rowsFor(A.$('#cat-filter', el).value)), 'text/csv');
     },
+  };
+
+  /* Import a consignment file: { marks:[..], currency, invoices:[{vendor, number, date, total, lines:[{desc, qty, unit, rate, amount, type, netKg, alloc}]}] } */
+  A.importConsignment = (data, done) => {
+    if (!Array.isArray(data.invoices)) throw new Error('No "invoices" list in this file');
+    const cur = data.currency || 'AED'; const marks = data.marks || [];
+    const fresh = data.invoices.filter(i => !A.db.invoices.some(x => x.vendor === i.vendor && x.number === i.number && x.date === (i.date || '')));
+    const lines = data.invoices.reduce((n, i) => n + i.lines.length, 0);
+    A.modal({ title: `Import ${data.consignment || 'consignment'}`, body: `<p><b>${data.invoices.length}</b> supplier documents, <b>${lines}</b> lines${marks.length ? `, marks <b>${esc(marks[0])}–${esc(marks[marks.length - 1])}</b>` : ''}. ${fresh.length < data.invoices.length ? `${data.invoices.length - fresh.length} already in your register will be skipped.` : ''}</p>
+      <label class="check"><input type="checkbox" id="mk-ship" checked> Also create a shipment with a packing list split by mark</label>
+      <div class="form-grid mt" id="ship-opts">${A.field('From', 'origin', 'AEJEA', { options: A.portOptions() })}${A.field('To', 'destination', 'DJJIB', { options: A.portOptions() })}${A.field('Customer', 'customerId', A.customers()[0]?.id || '', { options: A.customers().map(c => [c.id, c.company]) })}${A.field('Mode', 'mode', 'Sea', { options: ['Sea', 'Air', 'Road'] })}</div>`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Import', cls: 'primary', onClick: m => {
+        const v = k => A.$(`[data-bind=${k}]`, m).value;
+        let ship = null;
+        if (A.$('#mk-ship', m).checked) {
+          const PKG = { CTN: 'Cartons', CTNS: 'Cartons', BAG: 'Bags', ROLL: 'Rolls', ROL: 'Rolls', SET: 'Pieces', EA: 'Pieces', PCS: 'Pieces' };
+          const items = [];
+          data.invoices.forEach(inv => inv.lines.forEach(l => {
+            const base = { desc: l.desc, hs: l.hs || '', pkg: PKG[String(l.unit).toUpperCase()] || 'Pieces', netKg: l.netKg || 0, grossKg: l.grossKg || 0, l: 0, w: 0, h: 0, unitValue: A.round(A.convert(l.rate, inv.currency || cur, 'USD')), supplier: `${inv.vendor} ${inv.number}` };
+            let alloc = l.alloc; if (!alloc && marks.length && l.qty % marks.length === 0) alloc = Object.fromEntries(marks.map(mk => [mk, l.qty / marks.length]));
+            if (alloc) Object.entries(alloc).forEach(([mk, q]) => items.push({ ...base, qty: q, mark: mk })); else items.push({ ...base, qty: l.qty, mark: '' });
+          }));
+          ship = { id: A.uid('s'), ref: A.nextRef(), customerId: v('customerId'), mode: v('mode'), status: 'Booked', origin: v('origin'), destination: v('destination'), vessel: '', voyage: '', containerType: 'LCL', containerNo: '', sealNo: '', incoterm: 'EXW',
+            etd: A.isoDate(A.addDays(new Date(), 7)), eta: A.isoDate(A.addDays(new Date(), 21)), shipper: { name: A.db.settings.company.name, address: data.deliverTo || '' }, consignee: { name: '', address: '' }, notify: { name: 'Same as consignee', address: '' },
+            goods: data.consignment || 'General merchandise', marks: marks.length ? `${marks[0]}–${marks[marks.length - 1]}` : '', freightTerms: 'Prepaid', items, revenue: [], costs: [],
+            events: [{ id: A.uid('e'), status: 'Booked', at: new Date().toISOString(), location: A.portShort(v('origin')), note: 'Created from consignment import' }], messages: [], createdAt: new Date().toISOString() };
+          A.db.shipments.push(ship);
+        }
+        fresh.forEach(inv => A.db.invoices.unshift({ id: A.uid('i'), vendor: inv.vendor, number: inv.number, date: inv.date || '', currency: inv.currency || cur, total: inv.total, shipmentId: ship?.id || '', doc: inv.doc, createdAt: new Date().toISOString(),
+          lines: inv.lines.map(l => ({ desc: l.desc, qty: l.qty, unitPrice: l.rate, amount: l.amount, category: l.type && A.INV_CATEGORIES[l.type] ? l.type : A.categorize(l.desc) })) }));
+        A.log(`Imported ${fresh.length} invoice(s)${ship ? ' → ' + ship.ref : ''}`, '📥'); A.save(); done && done();
+        A.toast(`Imported ${fresh.length} invoice(s)${ship ? ` and created ${ship.ref} — open it for per-mark packing lists` : ''}`, 'ok', 5000);
+        if (ship) setTimeout(() => location.hash = `#/shipment/${ship.id}?tab=documents`, 600);
+      } }] });
+    const cb = A.$('#mk-ship'); cb.onchange = () => A.$('#ship-opts').hidden = !cb.checked;
   };
 
   async function ocr(src, setStatus) {

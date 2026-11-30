@@ -127,7 +127,7 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--brand);
 .table tfoot td { font-weight: 700; background: var(--panel-2); border-bottom: 0; }
 .table tbody tr[data-go] { cursor: pointer; } .table tbody tr[data-go]:hover { background: var(--panel-2); }
 .table.edit td { padding: 4px 6px; } .table.edit input, .table.edit select { width: 100%; padding: 6px 8px; }
-.w-s { min-width: 70px; } .w-m { min-width: 110px; } .w-l { min-width: 220px; } input.r { text-align: right; }
+.w-s { min-width: 70px; } .w-m { min-width: 110px; } .w-l { min-width: 220px; } .w-xs { min-width: 58px; width: 64px; } input.r { text-align: right; }
 .thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .mini-prog, .health { height: 4px; background: var(--panel-2); border-radius: 99px; margin-top: 5px; overflow: hidden; min-width: 60px; }
@@ -316,6 +316,11 @@ body.captain .topbar h1::before { content: "⚓ Captain · "; }
 body.captain .sidebar { background: linear-gradient(180deg, #0b3b46, #072a32); } body.captain .nav a, body.captain .brand { color: #d8f6fa; }
 body.captain::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 26px; pointer-events: none; z-index: 50; background: radial-gradient(ellipse 30px 10px at 30px 0, transparent 98%, color-mix(in srgb, var(--brand) 55%, transparent) 100%) 0 0 / 60px 100% repeat-x; animation: wave 3s linear infinite; }
 
+.mark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.mark-card { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--panel-2); cursor: pointer; font: inherit; color: var(--text); text-align: left; }
+.mark-card b { font-size: 1.35rem; letter-spacing: .02em; } .mark-card small { color: var(--muted); } .mark-card:hover { border-color: var(--brand); } .mark-card.warn { border-style: dashed; border-color: var(--warn); }
+.sort-sel { min-width: 150px; }
+
 /* ---------- documents ---------- */
 .doc-preview { background: #e9eef0; padding: 16px; border-radius: 12px; overflow: auto; }
 .doc { background: #fff; color: #111; width: 100%; max-width: 900px; margin: 0 auto; padding: 32px 36px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 2px 16px rgba(0, 0, 0, .12); color-scheme: light; }
@@ -336,6 +341,9 @@ body.captain::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0
 .doc-table tfoot td { font-weight: 700; background: #f6f6f6; }
 .doc .r { text-align: right; } .doc .small { font-size: 10px; color: #444; margin-top: 12px; }
 .doc-words { font-weight: 600; margin-top: 10px; }
+.doc-mark { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; } .doc-mark span { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: #555; }
+.doc-mark b { font-size: 30px; font-weight: 900; border: 3px solid #111; border-radius: 8px; padding: 0 14px; } .doc-mark small { color: #555; }
+.page-break { break-after: page; height: 0; }
 .doc-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; }
 .doc-sign div { font-size: 11px; color: #444; } .doc-sign span { display: block; border-bottom: 1px solid #222; height: 40px; }
 .doc .kpis, .doc .table-wrap { margin-top: 12px; } .doc .card { box-shadow: none; border-color: #ccc; background: #fff; color: #111; }
